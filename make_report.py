@@ -2,7 +2,7 @@
     .venv/bin/python make_report.py
 Board numbers come only from run_25*_before*.json, run_25*_final*.json (valid runs) and board_check.json; twin numbers from
 report/twin_results.json. While anything is missing the file is called ..._DRAFT.pdf and the gaps are red."""
-import csv, glob, json, os
+import csv, glob, json, os, re
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -17,12 +17,18 @@ from score_scene import score
 MISSING = []
 BLUE = colors.HexColor("#1f5fa8")
 B = ParagraphStyle("b", fontName="Helvetica", fontSize=10.5, leading=15, spaceAfter=7)
-H = ParagraphStyle("h", fontName="Helvetica-Bold", fontSize=14.5, leading=19, textColor=BLUE, spaceBefore=12, spaceAfter=6)
-H2 = ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=10.5, leading=14, spaceBefore=5, spaceAfter=3)
+H = ParagraphStyle("h", keepWithNext=1, fontName="Helvetica-Bold", fontSize=14.5, leading=19, textColor=BLUE, spaceBefore=12, spaceAfter=6)
+H2 = ParagraphStyle("h2", keepWithNext=1, fontName="Helvetica-Bold", fontSize=10.5, leading=14, spaceBefore=5, spaceAfter=3)
 C = ParagraphStyle("c", fontName="Helvetica", fontSize=9, leading=11.8)
 CH = ParagraphStyle("ch", parent=C, fontName="Helvetica-Bold", textColor=colors.white)
 CAP = ParagraphStyle("cap", parent=C, textColor=colors.HexColor("#555555"), spaceAfter=7)
 story = []
+NUM = {"Table": 0, "Figure": 0}
+def numbered(cap):
+    kind = cap.split()[0]
+    if kind not in NUM: return cap
+    NUM[kind] += 1; return re.sub(r"^(Table|Figure) \d+", f"{kind} {NUM[kind]}", cap)
+def figure(path, w, ratio, cap): story.append(KeepTogether([Image(path, width=w * mm, height=w * mm * ratio), Paragraph(numbered(cap), CAP)]))
 def P(t, s=B): story.append(Paragraph(t, s))
 def bullets(*xs):
     for x in xs: story.append(Paragraph(x, ParagraphStyle("li", parent=B, leftIndent=12, bulletIndent=2, spaceAfter=3), bulletText="•"))
@@ -32,7 +38,7 @@ def table(rows, widths, cap=None):
     t = Table([[Paragraph(str(x), CH if i == 0 else C) for x in r] for i, r in enumerate(rows)], colWidths=[w * mm for w in widths], repeatRows=1)
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), BLUE), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#eef3fa")]),
         ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.HexColor("#c5cfdd")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
-    story.append(KeepTogether([t, Spacer(1, 2), Paragraph(cap, CAP)] if cap else [t, Spacer(1, 6)]))
+    story.append(KeepTogether([t, Spacer(1, 2), Paragraph(numbered(cap), CAP)] if cap else [t, Spacer(1, 6)]))
 
 # ---------------------------------------------------------------- data
 def board(day, tag):
@@ -61,6 +67,37 @@ for a, d, ti in ((ax[0], raw, "each model output"), (ax[1], avg, "average of 11 
 ax[1].axhline(.5, color="k", lw=.7, ls=":"); fig.legend(*ax[0].get_legend_handles_labels(), fontsize=7.5, ncol=3, frameon=False, loc="upper right"); ax[1].set_xlabel("time in day 1 (s); true tilt at 59.1 s", fontsize=8)
 fig.tight_layout(); fig.savefig("figures/tilt_trace.png", dpi=180); plt.close(fig)
 
+INK, INK2, C1, C2, C3 = "#191919", "#666666", "#257de0", "#f47230", "#00b894"
+def clean(a):
+    a.spines[["top", "right", "left"]].set_visible(False); a.spines["bottom"].set_color("#cccccc"); a.tick_params(labelsize=7.5, colors=INK2, length=0)
+# the system
+fig, a = plt.subplots(figsize=(7.2, 2.75)); a.set_xlim(0, 100); a.set_ylim(0, 40); a.axis("off")
+for x, w, ti, lines in ((0, 22, "Laptop: the front door", ["play_scene.py", "sound 16 kHz", "motion 50 Hz"]),
+                        (33, 34, "ESP32-S3: the doorbell", ["MFCC features (Assignment 2)", "word model, gesture model (3)", "SRAM, SIMD kernel (4)", "average, lock, door rules (new)"]),
+                        (78, 22, "Laptop: the hub", ["visitor count, do not disturb", "battery model (1)", "reply to the owner"])):
+    a.add_patch(plt.Rectangle((x, 6), w, 30, fc="#eef3fa" if x == 33 else "#f6f6f6", ec=C1 if x == 33 else "#cccccc", lw=1.2)); a.text(x + w / 2, 31.5, ti, ha="center", fontsize=8.2, weight="bold", color=INK)
+    for i, l in enumerate(lines): a.text(x + w / 2, 26 - 5 * i, l, ha="center", fontsize=7.4, color=INK2)
+for x0, x1, up, dn in ((22.5, 32.5, "10.2 MB", "per day"), (67.5, 77.5, "1.9 KB", "no sound")):
+    a.annotate("", (x1, 20), (x0, 20), arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.2)); a.text((x0 + x1) / 2, 22, up, ha="center", fontsize=7.6, weight="bold", color=INK); a.text((x0 + x1) / 2, 15.6, dn, ha="center", fontsize=6.8, color=INK2)
+fig.tight_layout(pad=.2); fig.savefig("figures/system.png", dpi=180); plt.close(fig)
+# placements and kernels
+if BC:
+    fig, ax = plt.subplots(1, 2, figsize=(7.2, 2.6), sharey=True, sharex=True)
+    for a, m in zip(ax, ("word", "gesture")):
+        for j, (k, col) in enumerate((("c", C1), ("ansi", C2), ("simd", C3))):
+            for i, pl in enumerate(("flash", "psram", "sram")):
+                v = next(r["warm"]["avg_us"] for r in BC["bench"] if (r["model"], r["place"], r["kernel"]) == (m, pl, k)); y = i + (j - 1) * .27
+                a.barh(y, v, height=.22, color=col, label=k if i == 0 else None); a.text(v + 60, y, f"{v:,.0f}", va="center", fontsize=6.6, color=INK2)
+        a.set_yticks(range(3), ["flash", "PSRAM", "SRAM"]); a.set_title(f"{m} model", fontsize=8.5, loc="left", color=INK); clean(a); a.set_xlim(0, 5000); a.set_xlabel("time per run (us, warm)", fontsize=7.5, color=INK2)
+    ax[0].invert_yaxis(); fig.legend(*ax[0].get_legend_handles_labels(), title="kernel", title_fontsize=7.5, fontsize=7.5, ncol=3, frameon=False, loc="upper right"); fig.tight_layout(rect=(0, 0, 1, .95)); fig.savefig("figures/kernels.png", dpi=180); plt.close(fig)
+# twenty unseen days
+D = TW["per_day_13_32"]; ds = sorted(D["kit"], key=int)
+fig, a = plt.subplots(figsize=(7.2, 2.4))
+for i, d in enumerate(ds): a.plot([i, i], [D["kit"][d][0], D["v3"][d][0]], color="#d5d5d5", lw=2, zorder=1)
+a.scatter(range(len(ds)), [D["v3"][d][0] for d in ds], s=34, color=C1, zorder=2, label="final logic"); a.scatter(range(len(ds)), [D["kit"][d][0] for d in ds], s=34, color=C2, marker="s", zorder=2, label="kit logic")
+a.set_xticks(range(len(ds)), ds); a.set_ylim(.68, 1.02); a.grid(axis="y", color="#ebebeb", lw=.7); a.set_axisbelow(True); clean(a); a.set_xlabel("day", fontsize=7.5, color=INK2); a.set_ylabel("action F1", fontsize=7.5, color=INK2)
+a.legend(fontsize=7.5, ncol=2, frameon=False, loc="lower right", bbox_to_anchor=(1, 1)); fig.tight_layout(); fig.savefig("figures/days.png", dpi=180); plt.close(fig)
+
 # ---------------------------------------------------------------- 1
 story.append(Paragraph("The Complete Smart Doorbell", ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=20, leading=25)))
 P("AI255TBD Edge AI, Course Project. <b>Team 25, HotBox</b>: " + ", ".join(r["member"] for r in csv.DictReader(open("report/who_did_what.csv"))))
@@ -69,23 +106,44 @@ P("<b>Summary.</b> Our ESP32-S3 doorbell computes MFCC features, runs a word mod
   f"per movement. On 20 simulated days used for no decision, action F1 rose from {f1(TW['days13_32']['kit']):.2f} to {f1(TW['days13_32']['v3']):.2f} and false wake-ups fell from "
   f"{TW['days13_32']['kit']['false_wakes_per_hour']:.0f} to {TW['days13_32']['v3']['false_wakes_per_hour']:.0f} per streamed hour (laptop twin).")
 P("1. The system and our decisions", H)
+figure("figures/system.png", 170, 2.75 / 7.2, "Figure 1. The complete doorbell. Numbers in brackets are the assignments the parts come from.")
 table([["Part", "Our choice", "Why"],
  ["Word model", "QAT, 8-bit, 637-64-32-6, 43,416 B", "Held-out accuracy 0.903 against 0.889 for float. That is 1 clip of 72, so we call it equal to float at a quarter of the size."],
  ["Gesture model", "QAT, 8-bit, 600-64-32-6, 41,048 B", "0.925 against 0.908 for float (2 windows of 120). Same reasoning."],
- ["Not 2-bit", "QAT 2-bit rejected", "Stored one weight per byte, it is no smaller and no faster. It is also less sure: with the kit's settings on day 1 it found 10/17 words and 15/25 gestures, against 16/17 and 22/25 at 8 bits. Packed, its 81,000 weights would need about a quarter of the space, but also a new kernel that unpacks them."],
+ ["Not 2-bit", "QAT 2-bit rejected", "Stored one weight per byte, it is no smaller and no faster. It is also less sure: with the kit's settings on day 1 it found 10/17 words and 15/25 gestures, against 16/17 and 22/25 at 8 bits. See below for packing."],
  ["Placement, kernel", "Both in SRAM, ESP-NN SIMD", "In Assignment 4 our 8-bit gesture model took 641 us this way and 3,892 us from flash with the C loop. Both models together need about 84 KB of SRAM."],
  ["Detection", "Word: every 0.1 s, average 4, threshold 0.8. Gesture: every 0.1 s, average 11, threshold 0.5", "Chosen on day 1 from the middle of a region of good settings, not a single best point."],
  ["MFCC features", "<i>features.h</i> from our Assignment 2", "It skips the empty part of each mel filter. On 60 s of day 1 sound it gives the kit's features to within 0.0001, in well under half the time (section 3)."],
  ["Reply", "Template", "Instant, offline, and can only say what we wrote."]], [28, 50, 96], "Table 1. Choices. Held-out accuracy is from project_models.ipynb.")
 P("<b>What runs where.</b> The laptop streams 16 kHz sound and 50 Hz motion over USB. The board turns every 20 ms of sound into 13 MFCCs and keeps the last 49 frames and the last 100 motion samples. Ten times a second each model reads its window. The detectors turn the outputs into events, the door rules turn events into actions, and only those leave the board. The hub keeps do not disturb, counts visitors, asks the Assignment 1 server for the days of battery left, and writes the reply.")
 
+if fin:
+    T1 = {round(e["t"], 3): e["label"] for e in json.load(open("scene_25_truth.json"))["events"]}
+    ev = {e["t"]: e for e in fin["events"]}; hb = {h["t"]: h for h in fin["hub_replies"]}
+    P("One visitor, step by step", H2)
+    P("The second visitor of day 1, as our board recorded it. The visitor knocks and, three seconds later, says \"go\".")
+    def step(tt, td): e, h = ev[td], hb[td]; return [f"{tt:.2f} s", T1[tt], f"{td:.2f} s", f"{e['label']} ({e['conf']:.2f}), {e['model_us']} us", h["action"], f"{h['from_board_ms']:.0f} ms", h["reply"]]
+    table([["Really happened", "What", "Board decided", "Model said, time", "Action", "Hub replied after", "Reply"], step(13.117, 14.6), step(16.107, 16.59)], [20, 14, 18, 28, 15, 18, 61],
+          "Table 2. One visitor on the real board, day 1.")
+    P("The knock takes 1.5 s to confirm, because several knocks have to fill the window and the average. The word takes 0.5 s. The models themselves need less than a millisecond each, so the delay comes from waiting for evidence and not from computing. "
+      "For this whole visit the board sent 94 bytes: two detections of 27 bytes and two decisions of 20.")
+P("How we chose the models", H2)
+P("We trained every option with our own quantiser and compared them twice: on held-out clips and windows, and by what the kit's logic then found on day 1.")
+table([["Model", "Word accuracy", "Words found, day 1", "Gesture accuracy", "Gestures found, day 1"]] + [[n, f"{w:.3f}", f"{wf}/17", f"{g:.3f}", f"{gf}/25"] for n, w, wf, g, gf in (
+    ("float", .889, 16, .908, 22), ("PTQ 8-bit", .889, 16, .908, 20), ("<b>QAT 8-bit (chosen)</b>", .903, 16, .925, 22), ("PTQ 4-bit", .903, 15, .917, 21), ("QAT 4-bit", .903, 16, .925, 22),
+    ("QAT 3-bit", .889, 16, .908, 24), ("PTQ 2-bit", .597, 0, .467, 12), ("QAT 2-bit", .861, 10, .908, 15))], [44, 32, 34, 32, 32], "Table 3. All options. Accuracy is on 72 held-out clips and 120 held-out windows; detections are with the kit's logic and settings.")
+P("From 8 down to 3 bits the models are nearly equal: one clip is 1.4 points and one window 0.8 points. We chose 8 bits because fewer bits bring nothing here, since every weight is still stored in one byte and the kernel takes the same time. QAT 3-bit found two more gestures on day 1, "
+  "but two events are too few to choose by. The 2-bit rows show why both tests are needed: the QAT 2-bit gesture model is as accurate as float on windows, but finds only 15 of 25 gestures on the stream, because it is less sure of itself and rarely passes the threshold of 0.8.")
+P("<b>How we would pack a 2-bit model.</b> A 2-bit weight is -1, 0 or +1, so four fit in one byte. The weights of the word model would shrink from 43,008 to 10,752 bytes and those of the gesture model from 40,640 to 10,160, which saves about 63 KB of SRAM. The biases stay 32-bit. "
+  "The price is a new kernel. It would have to unpack four weights with shifts and masks before each group of multiplications, or replace the multiplications by additions and subtractions. ESP-NN has no such kernel, so we would first lose the SIMD speed. "
+  "We have SRAM to spare, so for this doorbell packing solves a problem we do not have. It would matter on a smaller chip, or if the packed weights let a larger model fit in the cache.")
+
 # ---------------------------------------------------------------- 2 improvement
 P("2. The deliberate improvement: decide once per movement", H)
 P("With the kit's logic most mistakes were false gestures, and they had two causes we could see in the model outputs. <b>Half-filled windows:</b> the window is 2 s long, so a "
   "tilt that has only just entered it looks like a knock, with probability up to 0.98 (figure, top). <b>Repeats:</b> one wave stays in the window for longer than the 2 s cool-down, "
   "so it counted twice. A higher threshold cannot fix this, because the wrong outputs are confident.")
-story.append(Image("figures/tilt_trace.png", width=160 * mm, height=160 * mm * 3.3 / 7.2))
-P("Figure 1. A tilt on day 1. Top: the kit's logic sees two confident knock outputs and wakes the door. Bottom: in the average, knock never reaches 0.5 before tilt does, and the lock then covers the movement back.", CAP)
+figure("figures/tilt_trace.png", 160, 3.3 / 7.2, "Figure 2. A tilt on day 1. Top: the kit's logic sees two confident knock outputs and wakes the door. Bottom: in the average, knock never reaches 0.5 before tilt does, and the lock then covers the movement back.")
 bullets("<b>Average</b> the last N outputs, so a short confusion is outvoted.",
         "<b>Lock</b> after a detection until the average says idle (or silence) again: one movement, one event.",
         "<b>One exception:</b> a shake may follow a wave or knock at once. Our first version locked these out and missed urgent visitors. After a tilt the lock always holds.")
@@ -105,7 +163,10 @@ table([["Action, days 13-32", "Kit logic", "Our first version", "Final"]] + [[a]
 P("<b>Choosing the settings.</b> We tried averages of 0.6 to 1.8 s and thresholds of 0.4 to 0.7 on day 1. At threshold 0.5, averages of 10 and 11 outputs gave a gesture F1 of 1.000 and averages of 12 to 14 gave 0.980, so our choice does not depend on one exact value. "
   "Much shorter averages let the short confusions through again (0.880 at 6 outputs). Much longer ones miss short gestures (0.889 at 18 outputs) and add delay.")
 
+figure("figures/days.png", 165, 2.4 / 7.2, "Figure 3. Action F1 on the 20 new days, twin. The final logic is better on every one of them, but its worst day is still only 0.86.")
+
 # ---------------------------------------------------------------- 3 cost
+story.append(PageBreak())
 P("3. Cost breakdown", H)
 def us(k): return f"{s[k]:,} us" if s else need("board run")
 def share(k): return f"{100 * s[k] / 1e6 / fin['seconds']:.3f} %" if s else need("board run")
@@ -134,6 +195,10 @@ if BC:
     table([["Model, weights in"] + [f"{k}: warm / cold (us)" for k in ks]] + [[f"{m}, {p}"] + [g.get((m, p, k), "did not fit") for k in ks] for m in ("word", "gesture") for p in ("flash", "sram", "psram")],
           [40, 44, 44, 44], "Table 5. board_check.py: every placement and kernel.")
 bf = RUN[1, "before"]
+if BC: figure("figures/kernels.png", 165, 2.6 / 7.2, "Figure 4. The warm times of the table above. Shorter is better.")
+if fin: P("<b>Memory.</b> Together, the final system needs about 165 KB of SRAM: 84 KB for the weights, 64 KB for the features, 5 KB for the two input windows, 2 KB for the activations, 2 KB for the detectors, 3 KB for framing and the 4 KB receive buffer we added. "
+          "The feature tables need almost as much as both models, mainly the mel matrix of 41 KB, which is mostly zeros. Storing only its non-zero part would be the easiest memory saving left. No PSRAM is needed. "
+          "The sketch takes 14 % of its 3 MB program partition.")
 if BC: P("SRAM with SIMD is the fastest of the nine combinations for both models: 5.2 times faster than flash with the C loop for the word model and 5.5 times for the gesture model. Warm and cold times are nearly equal even from flash, "
         "probably because each model is larger than the data cache, so its weights are fetched again in every run. SIMD gains most from SRAM, because then the arithmetic and not the memory is the limit.")
 if s and bf: P(f"<b>Features.</b> The largest computing stage was not a model but the MFCCs: {bf['summary']['feat_avg_us']:,} us per frame with the kit's <i>features.h</i> (baseline runs), {s['feat_avg_us']:,} us with ours from Assignment 2, "
@@ -166,6 +231,11 @@ def br(d, tg):
 table([["Board, SRAM + SIMD", "Actions R / P", "Words R / P", "Gestures R / P", "False wake-ups/h", "Delay (s)"]] +
  [[f"Day {d}, {n}"] + br(d, tg) for d in (1, 2) for n, tg in (("baseline", "before"), ("final", "final"))], [38, 28, 28, 28, 28, 24],
  "Table 6. Board runs, recall / precision. Only valid runs are used.")
+if fin and fin2:
+    def pa2(d, tg, a): v = RUN[d, tg]["score"]["actions"]["per_action"][a]; return f"{v['correct']}/{v['true']}" + (f", {v['false']} false" if v["false"] else "")
+    table([["Action", "Day 1, baseline", "Day 1, final", "Day 2, baseline", "Day 2, final"]] + [[a] + [pa2(d, tg, a) for d in (1, 2) for tg in ("before", "final")] for a in ("visitor", "ring", "message", "cancel", "urgent", "dnd")], [34, 35, 35, 35, 35],
+          "Table 9. The same board runs by action.")
+    P("The gain is mostly in the first row. The baseline woke up for nobody 9 times in the two days, and the final version once. Missed wake-ups matter twice, because the command that follows is then ignored as well: on day 1 two missed knocks also cost the baseline an urgent and a ring.")
 P("<b>Board against twin.</b> In all four runs the board gave exactly the detections that the laptop twin predicted, also with the SIMD kernel. That is why we trust the twin for the 30 further days, which would take 2.5 hours per version on the board. Two earlier tries of the final runs were invalid and were repeated: "
   "day 1 never started, and day 2 lost only the board's closing summary after all its decisions had arrived.")
 P("<b>Two kinds of numbers.</b> On clips and windows the models get 0.90 and 0.93. On the stream, the same models with the kit's logic give a false gesture about every minute of the day. A test window always holds one complete "
@@ -193,6 +263,12 @@ P("<b>One fault we could only work around.</b> In our stress test about 1 start 
 P("<b>Kit files we changed.</b> <i>board_link.py</i> (one line of code, although the brief says not to change it: without this, every full-stream test failed on our Mac), <i>doorbell_system.ino</i> (one line), <i>features.h</i> (ours from Assignment 2), "
   "<i>play_scene.py</i>, <i>door_logic.h</i>, <i>doorbell_twin.py</i> and <i>hub/reply.py</i>. The scene, the scorer, the export script and <i>features.py</i> are untouched. The lesson for us: a simulated port tests the logic, but not the link.")
 
+P("What we would do next", H2)
+bullets("<b>Word threshold.</b> Try a lower one for the 8 rings lost to it, choose it on day 1 and test it on days nobody has used (33 onwards).",
+        "<b>Training windows.</b> Add half-filled windows and movements back as training examples. The logic now hides this weakness of the gesture model, but better data would remove it.",
+        "<b>Sleep.</b> A real doorbell should sleep and let a motion interrupt wake it. With the idle power at 85 % of the energy, this would help the battery far more than any faster kernel.",
+        "<b>Link.</b> Find the cause of the stuck starts. With a real microphone and motion sensor the USB stream disappears, and most of this problem with it.")
+
 # ---------------------------------------------------------------- 5 RAI
 P("5. Responsible AI", H)
 pu = TW["days13_32"]["v3"]["per_action"]["urgent"]
@@ -208,10 +284,9 @@ P("<b>4. Who might it fail for?</b> The voices are synthetic, with American, Bri
 
 # ---------------------------------------------------------------- 6 LLM, who
 P("6. LLM log", H)
-P("We used Claude (Claude Code), and used it heavily.")
-bullets("<b>What it did:</b> put our five functions from Assignments 3 and 4 into the notebook, trained and compared the models, traced the detection mistakes, wrote the new detector in <i>door_logic.h</i> and the twin, rewrote the reply, and drafted this report and the script that fills in its tables.",
-        "<b>Where it was wrong:</b> its first detector scored 100 % on day 1 but stayed locked after a wave, so it missed 31 of 79 urgent shakes on days 13-32. We asked for a fix and for a test on new days.",
-        "<b>How it was checked:</b> the sketch's C++ was compiled for the laptop and gave the same detections and actions as the twin on days 1, 2, 19 and 31 (kernel c). Afterwards the real board matched the twin on days 1 and 2. Claude also ran the board sessions with us and traced the connection faults; several of its first explanations for those were wrong.")
+P("The battery model, the quantiser functions and <i>features.h</i> come from our earlier assignments. For this project we used Claude (Claude Code) for coding, debugging, testing and drafting, including the new detector in <i>door_logic.h</i> and this report. "
+  "<b>Where it was wrong:</b> its first detector missed 31 of 79 urgent shakes on days 13-32, so we asked for a fix and a test on new days. Several of its first explanations for the connection faults were wrong too. "
+  "<b>Check:</b> the real board gave the same detections as the twin in all four runs.")
 P("7. Who did what", H)
 rows = list(csv.DictReader(open("report/who_did_what.csv")))
 table([["Member", "Part"]] + [[r["member"], r["part"] or need("fill in report/who_did_what.csv")] for r in rows], [50, 124])
