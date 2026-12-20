@@ -36,4 +36,9 @@ python door_scene.py --team 25
 python doorbell_twin.py --team 25 --word model_word.npz --gesture model_gesture.npz          # add --logic kit for the original logic
 python play_scene.py --team 25 --port <PORT> --hub http://localhost:8000                      # on the board
 ```
+**Web pages for Assignments 2, 3 and 4** (no board needed: they show our recorded board runs; `speech_pool.npz` must be in this folder):
+```
+uvicorn frontend.app:app --port 8002      # then open http://localhost:8002
+python -m frontend.test_app               # checks that the pages agree with the recorded board runs
+```
 Set-up of the board and the hub is in `KIT_README.md`. The kit files are the course's; see the report for what we changed.

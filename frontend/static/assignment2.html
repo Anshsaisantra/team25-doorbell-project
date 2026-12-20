@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The doorbell's ears</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <nav><a href="assignment2.html" aria-current="page">Assignment 2: the ears</a><a href="assignment34.html">Assignments 3 and 4: the gestures</a></nav>
+  <h1>The doorbell's ears</h1>
+  <p class="lede">We stream sound from the laptop to an ESP32-S3. The board turns it into 40 loudness bands, 50 times a second, as it arrives. Does it hear what the laptop hears?</p>
+  <div class="error" id="error" role="alert" hidden></div>
+
+  <div class="panel">
+    <h2>Play a clip to the doorbell</h2>
+    <p class="sub">Pick one of our 144 one-second clips and how to send it.</p>
+    <div class="controls">
+      <div class="row"><span class="name">Word</span><div class="row" id="word" role="group" aria-label="Word"></div></div>
+      <div class="row"><label class="name" for="take">Recording</label><select id="take"></select><button type="button" id="next">Next recording</button></div>
+      <div class="row"><span class="name">Sent as</span><div class="row" id="setting" role="group" aria-label="Sent as"></div></div>
+      <div class="row"><span class="name">Listen</span><audio id="audio" controls aria-label="The clip as the board received it"></audio></div>
+    </div>
+    <div class="two">
+      <div><h3>Laptop, from the original sound</h3><canvas id="laptop" role="img"></canvas><div class="axis"><span>0 s</span><span>low bands at the bottom, high at the top</span><span>1 s</span></div></div>
+      <div><h3 id="device-title"></h3><canvas id="device" role="img"></canvas><div class="axis"><span>0 s</span><span>quiet <i class="ramp" id="ramp1"></i> loud</span><span>1 s</span></div></div>
+      <div><h3>Difference between the two</h3><canvas id="diff" role="img"></canvas><div class="axis"><span>0 s</span><span>0 dB <i class="ramp" id="ramp2"></i> 10 dB or more</span><span>1 s</span></div></div>
+      <div><h3>This clip</h3><div class="stats" id="clip-stats" style="grid-template-columns:1fr 1fr;margin:0" aria-live="polite"></div><p class="note" id="device-note"></p></div>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>Which format should the doorbell use?</h2>
+    <p class="sub">All 144 clips sent to the real board in each format. A simple word classifier learns from laptop features, then is tested on 48 other clips using the laptop's features and the board's.</p>
+    <div class="scroll"><table><thead><tr><th>Sent as</th><th>Average difference</th><th>Worst difference</th><th>Correct, laptop features</th><th>Correct, board features</th></tr></thead><tbody id="shift"></tbody></table></div>
+    <p class="note">We ship 16-bit at 16 kHz. One clip is 2.1% here, so the small gain for 8-bit at scale 0.75 is a single clip, not a real improvement. Without the filter, the room's 6,726 Hz whine folds down to 1,274 Hz, in the middle of the speech.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Nothing lost</h2>
+    <p class="sub">All 144 clips streamed in real time, with every count predicted beforehand.</p>
+    <div class="stats" id="counts"></div>
+    <div class="scroll"><table><thead><tr><th>Check</th><th>Expected</th><th>Measured</th><th>Result</th></tr></thead><tbody id="checks"></tbody></table></div>
+  </section>
+
+  <section class="two">
+    <div class="panel">
+      <h2>Is the cable fast enough?</h2>
+      <p class="sub">Measured bytes per second. The dashed line is what 16 kHz, 16-bit sound needs: 32,000.</p>
+      <div id="throughput"></div>
+      <p class="note" id="fastest"></p>
+    </div>
+    <div class="panel">
+      <h2>Is the board fast enough?</h2>
+      <p class="sub">A new frame is due every 20,000 µs. Measured time to compute one:</p>
+      <div class="stats" id="compute" style="grid-template-columns:1fr 1fr"></div>
+      <p class="note" id="compute-note"></p>
+    </div>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+const NAMES = { i16_S1: "16-bit, 16 kHz (ours)", i8_S1: "8-bit", "i8_S0.75": "8-bit, scale 0.75", "8k_i16_nofilter": "8 kHz, no filter" };
+const WORDS = { _unknown: "other words", _silence: "silence" };
+const state = { word: 0, take: 0, setting: "i16_S1" };
+const stat = (b, s) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`;
+const dark = matchMedia("(prefers-color-scheme: dark)");
+// One hue each; the low end fades into the panel in both themes.
+const ramps = () => dark.matches
+  ? { level: ["#1E2730", "#1757ac", "#cce3fd"], diff: ["#1E2730", "#a04312", "#ffd9c4"] }
+  : { level: ["#f3f8fe", "#519ced", "#0e3d7e"], diff: ["#fef5f0", "#f47230", "#6e2a08"] };
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+function heatmap(canvas, frames, lo, hi, ramp, label) {
+  const [n, bands] = [frames.length, frames[0].length], c = ramp.map(rgb), g = canvas.getContext("2d");
+  canvas.width = n; canvas.height = bands;
+  const img = g.createImageData(n, bands);
+  frames.forEach((f, x) => f.forEach((v, b) => {
+    const t = 2 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))), k = t < 1 ? 0 : 1, p = 4 * ((bands - 1 - b) * n + x);
+    for (let j = 0; j < 3; j++) img.data[p + j] = c[k][j] + (c[k + 1][j] - c[k][j]) * (t - k);
+    img.data[p + 3] = 255;
+  }));
+  g.putImageData(img, 0, 0);
+  canvas.setAttribute("aria-label", label);
+  canvas.onpointermove = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)));
+    const b = Math.max(0, Math.min(bands - 1, bands - 1 - Math.floor((e.clientY - r.top) / r.height * bands)));
+    tip(e, `${(x * 0.02).toFixed(2)} s, band ${b + 1} of ${bands}\n${frames[x][b].toFixed(2)} dB`);
+  };
+  canvas.onpointerleave = () => tip();
+}
+
+let latest = 0, clip;
+async function loadClip() {
+  const mine = ++latest, id = state.word * 24 + state.take;
+  try {
+    const c = await api(`a2/clip/${id}?setting=${state.setting}`);
+    if (mine !== latest) return;                 // a newer click has overtaken this answer
+    clip = c; showError(); draw();
+    $("audio").src = `api/a2/clip/${id}/audio.wav?setting=${state.setting}`;
+  } catch (e) { if (mine === latest) showError(e); }
+}
+function draw() {
+  const r = ramps(), all = clip.laptop.flat().sort((a, b) => a - b), lo = all[Math.floor(all.length * 0.02)], hi = all[all.length - 1];
+  $("device-title").textContent = clip.recorded ? "Board, recorded from our ESP32-S3" : "Board's view, computed on the laptop";
+  heatmap($("laptop"), clip.laptop, lo, hi, r.level, "Loudness of 40 bands over one second, laptop");
+  heatmap($("device"), clip.device, lo, hi, r.level, "Loudness of 40 bands over one second, board");
+  heatmap($("diff"), clip.laptop.map((f, i) => f.map((v, b) => Math.abs(v - clip.device[i][b]))), 0, 10, r.diff, `Difference, ${clip.mean_db.toFixed(2)} dB on average`);
+  $("ramp1").style.background = `linear-gradient(90deg, ${r.level})`; $("ramp2").style.background = `linear-gradient(90deg, ${r.diff})`;
+  const d = (v) => v < 0.1 ? v.toFixed(3) : v.toFixed(1);
+  $("clip-stats").innerHTML = stat(d(clip.mean_db) + " dB", "average difference") + stat(d(clip.worst_db) + " dB", "worst difference") +
+    stat(num(clip.sqnr_db, 1) + " dB", "signal above the rounding noise");
+  $("device-note").textContent = clip.recorded ? "These are the features our board sent back during the full run."
+    : "We kept the board's frame-by-frame features only for our chosen format. For the others this picture uses the same recipe on the same rounded samples; on the real board the two agreed to within 0.001 dB.";
+}
+dark.addEventListener("change", () => clip && draw());
+
+function setTake(t) { state.take = t; $("take").value = t; loadClip(); }
+$("take").innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${i}">${i + 1} of 24</option>`).join("");
+$("take").onchange = (e) => setTake(+e.target.value);
+$("next").onclick = () => setTake((state.take + 1) % 24);
+choice($("setting"), Object.entries(NAMES), state.setting, (v) => { state.setting = v; markRow(); loadClip(); });
+const markRow = () => document.querySelectorAll("#shift tr").forEach((r) => r.classList.toggle("on", r.dataset.s === state.setting));
+
+async function loadResults() {
+  const r = await api("a2/results"), c = r.counts;
+  choice($("word"), r.classes.map((w, i) => [String(i), WORDS[w] || w]), "0", (v) => { state.word = +v; loadClip(); });
+  $("shift").innerHTML = r.shift.map((s) => `<tr data-s="${s.setting}"><td>${NAMES[s.setting]}</td><td>${num(s.mean_db, s.mean_db < 0.1 ? 3 : 2)} dB</td><td>${num(s.worst_db, 1)} dB</td><td>${pct(s.acc_laptop_test)}</td><td>${pct(s.acc_device_test)}</td></tr>`).join("");
+  markRow();
+  $("counts").innerHTML = stat(num(c.packets_sent), "packets sent") + stat(num(c.samples), "samples received") +
+    stat(num(c.received_features), "feature frames back") + stat(c.lost_features, "frames lost");
+  const check = (name, want, got) => `<tr><td>${name}</td><td>${want}</td><td>${got}</td><td class="${want === got ? "good" : "bad"}">${want === got ? "✓ match" : "✗ differs"}</td></tr>`;
+  const hex = (n) => n.toString(16).padStart(8, "0");
+  $("checks").innerHTML = check("Packets and end marker received", num(c.frames_ok_pred), num(c.frames_ok)) +
+    check("Missing packets", num(c.seq_gaps_pred), num(c.seq_gaps)) + check("Damaged packets", "0", num(c.bad_crc)) +
+    check("Feature frames", num(c.expected_features), num(c.received_features)) +
+    check("Frames lost when we skip packets 10, 11 and 200 on purpose", r.skip.predicted.join(", "), r.skip.missing.join(", ")) +
+    check("Checksum of the flash copy after pulling the plug", r.replug.laptop_crc, hex(r.replug.crc_flash.crc)) +
+    check("Bytes left in PSRAM after pulling the plug", "0", num(r.replug.crc_psram.n));
+  bars($("throughput"), r.throughput.map((t) => ({ name: t.port === "USB" ? "USB port" : `COM, ${num(t.baud)} baud`, value: t.Bps, text: num(t.Bps) })), 200000, 32000);
+  $("fastest").textContent = `With features on and nothing lost, we reached ${r.fastest["COM 2000000"].toFixed(1)}× real time on COM at 2,000,000 baud and ${r.fastest["USB 0"].toFixed(1)}× on USB.`;
+  const slow = r.compute.find((x) => x.slow), fast = r.compute.find((x) => !x.slow);
+  $("compute").innerHTML = stat(num(slow.us) + " µs", `starter code: ${Math.round(slow.us / 20000)}× too slow`) + stat(num(fast.us) + " µs", `our code: ${Math.round(20000 / fast.us)}× faster than needed`);
+  $("compute-note").textContent = `In a 10-second test the starter code returned ${slow.frames} of ${slow.expected} frames; ours returned all ${fast.frames}. We replaced the direct Fourier sum with a radix-2 FFT and a table of sines, ${num(slow.us / fast.us)}× faster.`;
+}
+loadResults().catch(showError);
+loadClip();
+</script>
+</body>
+</html>

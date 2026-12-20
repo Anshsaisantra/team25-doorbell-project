@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The doorbell that reads your hand</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <nav><a href="assignment2.html">Assignment 2: the ears</a><a href="assignment34.html" aria-current="page">Assignments 3 and 4: the gestures</a></nav>
+  <h1>The doorbell that reads your hand</h1>
+  <p class="lede">Visitors gesture at the door instead of pressing a button. We shrank the neural network that reads their motion, then measured what the chip's memory and instructions do to its speed.</p>
+  <div class="error" id="error" role="alert" hidden></div>
+
+  <div class="panel">
+    <h2>Try a gesture</h2>
+    <p class="sub">120 two-second recordings that no model saw in training. All four models run on the laptop when you pick one, and their answers are compared with the board's.</p>
+    <div class="controls">
+      <div class="row"><span class="name">Gesture</span><div class="row" id="gesture" role="group" aria-label="Gesture"></div></div>
+      <div class="row"><span class="name">Recording</span><button type="button" id="next">Next recording</button><button type="button" id="hard">Next one the models disagree on</button><span id="which" style="color:var(--muted)"></span></div>
+    </div>
+    <div class="two">
+      <div><h3>Acceleration (g)</h3><div id="accel"></div></div>
+      <div><h3>Rotation (degrees per second)</h3><div id="gyro"></div></div>
+    </div>
+    <div class="cards" id="cards" aria-live="polite"></div>
+    <p class="note">Bars show how strongly each model leans to each gesture (softmax of its scores). “Board” is the recorded answer of our ESP32-S3 with the plain C kernel.</p>
+  </div>
+
+  <section class="panel">
+    <h2>Where the model lives, and what runs it</h2>
+    <p class="sub">Every combination was timed on the board: 200 runs with a warm cache, 100 with a cold one.</p>
+    <div class="controls">
+      <div class="row"><span class="name">Model</span><div class="row" id="model" role="group" aria-label="Model"></div></div>
+      <div class="row"><span class="name">Weights in</span><div class="row" id="place" role="group" aria-label="Weights in"></div></div>
+      <div class="row"><span class="name">Kernel</span><div class="row" id="kernel" role="group" aria-label="Kernel"></div></div>
+      <div class="row"><span class="name">Cache</span><div class="row" id="cold" role="group" aria-label="Cache"></div></div>
+    </div>
+    <div class="two">
+      <div aria-live="polite"><div class="readout" id="us"></div><p id="us-note"></p></div>
+      <div><h3 id="bench-title"></h3><div id="bench"></div></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="panel">
+      <h2>How few bits are enough?</h2>
+      <p class="sub">PTQ rounds the finished model. QAT lets it keep training while it is rounded.</p>
+      <div id="bits"></div>
+      <div class="scroll"><table style="margin-top:16px"><thead><tr id="bits-head"></tr></thead><tbody id="bits-rows"></tbody></table></div>
+      <p class="note">At 2 bits every weight is −1, 0 or +1. Rounding alone breaks the model; training with the rounding brings it back. One recording is 0.8%, so the differences above 2 bits are only a few recordings.</p>
+    </div>
+    <div class="panel">
+      <h2>The verdict</h2>
+      <p class="sub">Accuracy on the board with the plain C kernel, and each model's fastest warm time.</p>
+      <div class="scroll"><table><thead><tr><th>Model</th><th>Stored</th><th>If packed</th><th>Correct</th><th>Fastest</th></tr></thead><tbody id="verdict"></tbody></table></div>
+      <p class="note">8-bit in SRAM with the SIMD kernel keeps the float model's accuracy at a quarter of the size. The 2-bit models save nothing more yet: the board stores each weight in a whole byte. “If packed” is the size they could reach.</p>
+      <p class="note">With the ESP-NN kernels the 2-bit models lose one to three recordings, because ESP-NN rounds slightly differently.</p>
+    </div>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+const NAMES = { float: "Float", ptq8: "PTQ 8-bit", ptq2: "PTQ 2-bit", qat2: "QAT 2-bit" };
+const MEANING = { idle: "nobody there", wave: "ring the bell", circle: "leave a message", shake: "urgent", knock: "knock-knock", tilt: "do not disturb" };
+const PLACES = { flash: "Flash", sram: "SRAM", psram: "PSRAM" };
+const KERNELS = { c: "Plain C", ansi: "ESP-NN in C", simd: "ESP-NN SIMD" };
+const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)"];
+let R, at = 0, latest = 0;
+const hw = { model: "ptq8", place: "sram", kernel: "simd", cold: "0" };
+
+async function show(i) {
+  at = i;
+  const mine = ++latest;
+  try {
+    const w = await api("a34/window/" + i);
+    if (mine !== latest) return;                 // a newer click has overtaken this answer
+    showError(); pick($("gesture"), w.label);
+    const same = R.labels.flatMap((g, k) => g === w.label ? [k] : []);
+    $("which").textContent = `${same.indexOf(i) + 1} of ${same.length}. At the door, ${w.label} means: ${MEANING[w.label]}.`;
+    sensor("accel", w.accel, 4, [-4, -2, 0, 2, 4], 2); sensor("gyro", w.gyro, 500, [-500, -250, 0, 250, 500], 0);
+    $("cards").innerHTML = Object.entries(w.models).map(([n, m]) => {
+      const ok = m.answer === w.label, agrees = m.board.c === m.answer;
+      return `<div class="card"><h3>${NAMES[n]}</h3><div class="answer">${m.answer}</div>
+        <div class="${ok ? "good" : "bad"}">${ok ? "✓ correct" : "✗ it was " + w.label}</div><div id="b-${n}"></div>
+        <p class="note" style="margin-top:12px">Board: ${m.board.c}${agrees ? ", same answer" : ", different answer"}</p></div>`;
+    }).join("");
+    for (const [n, m] of Object.entries(w.models))
+      bars($("b-" + n), R.gestures.map((g, k) => ({ name: g, value: m.share[k], text: Math.round(100 * m.share[k]) + "%", dim: g !== m.answer })), 1);
+  } catch (e) { if (mine === latest) showError(e); }
+}
+function sensor(id, rows, lim, yTicks, d) {
+  lineChart($(id), rows.map((_, k) => k / 50), ["x", "y", "z"].map((name, c) => ({ name, color: COLORS[c], y: rows.map((r) => r[c]) })),
+    { min: -lim, max: lim, yTicks, xTicks: [0, 0.5, 1, 1.5], xLabel: "seconds", fmt: (v) => v.toFixed(d), xFmt: (v) => v.toFixed(2) + " s",
+      label: `${id === "accel" ? "Acceleration" : "Rotation"} on three axes over two seconds` });
+}
+const after = (list) => list.find((k) => k > at) ?? list[0];
+
+function hardware() {
+  const m = R.models[hw.model], cold = +hw.cold;
+  const time = (p, k) => m.bench.find((b) => b.place === p && b.kernel === k && b.cold === cold)?.avg_us;
+  if (!(hw.kernel in m.accuracy)) hw.kernel = "c";               // ESP-NN runs only integer models
+  pick($("kernel"), hw.kernel);
+  $("kernel").querySelectorAll("button").forEach((b) => { b.disabled = !(b.dataset.v in m.accuracy); b.title = b.disabled ? "ESP-NN only runs 8-bit integer layers" : ""; });
+  const us = time(hw.place, hw.kernel), base = time("flash", "c");
+  $("us").innerHTML = `${num(us)}<span>µs per answer</span>`;
+  $("us-note").textContent = (hw.place === "flash" && hw.kernel === "c" ? "This is the starting point: weights in flash, plain C."
+    : `${(base / us).toFixed(1)}× faster than the same model in flash with plain C.`) + ` ${pct(m.accuracy[hw.kernel])} of the 120 recordings correct.`;
+  $("bench-title").textContent = `${NAMES[hw.model]}, every combination (µs, shorter is better)`;
+  const rows = Object.keys(KERNELS).flatMap((k) => Object.keys(PLACES).map((p) => [p, k])).filter(([p, k]) => time(p, k));
+  // one scale for all models, so switching model shows the real change
+  bars($("bench"), rows.map(([p, k]) => ({ name: `${PLACES[p]}, ${KERNELS[k]}`, value: time(p, k), text: num(time(p, k)), dim: p !== hw.place || k !== hw.kernel })), 6500);
+}
+
+(async () => {
+  R = await api("a34/results");
+  choice($("gesture"), R.gestures.map((g) => [g, g]), "", (g) => show(R.labels.indexOf(g)));
+  $("next").onclick = () => show(after(R.labels.flatMap((g, k) => g === R.labels[at] ? [k] : [])));
+  $("hard").onclick = () => show(after(R.disagree));
+  for (const [key, options] of [["model", NAMES], ["place", PLACES], ["kernel", KERNELS], ["cold", { 0: "Warm", 1: "Cold" }]])
+    choice($(key), Object.entries(options), hw[key], (v) => { hw[key] = v; hardware(); });
+  hardware();
+
+  const s = R.bit_sweep, up = (a) => [...a].reverse();
+  lineChart($("bits"), up(s.bits), [{ name: "QAT", color: COLORS[0], y: up(s.qat) }, { name: "PTQ", color: COLORS[1], y: up(s.ptq) }],
+    { min: 0.4, max: 1, yTicks: [0.4, 0.6, 0.8, 1], xTicks: up(s.bits), xLabel: "bits per weight", tick: (v) => Math.round(100 * v) + "%", fmt: pct, xFmt: (b) => b + " bits",
+      markers: true, label: "Accuracy against bits per weight for PTQ and QAT" });
+  $("bits-head").innerHTML = "<th>Bits</th>" + s.bits.map((b) => `<th>${b}</th>`).join("");
+  $("bits-rows").innerHTML = ["ptq", "qat"].map((k) => `<tr><td>${k.toUpperCase()}</td>${s[k].map((v) => `<td>${pct(v)}</td>`).join("")}</tr>`).join("");
+  $("verdict").innerHTML = Object.entries(R.models).map(([n, m]) => {
+    const best = m.bench.filter((b) => !b.cold).reduce((a, b) => b.avg_us < a.avg_us ? b : a);
+    return `<tr class="${n === "ptq8" ? "on" : ""}"><td>${NAMES[n]}</td><td>${num(m.bytes)} B</td><td>${num(m.packed)} B</td><td>${pct(m.accuracy.c)}</td><td>${num(best.avg_us)} µs</td></tr>`;
+  }).join("");
+  await show(R.labels.indexOf("wave"));
+})().catch(showError);
+</script>
+</body>
+</html>
