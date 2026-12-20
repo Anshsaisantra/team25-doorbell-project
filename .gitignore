@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+scene_*.npz
+speech_pool.npz
+TEAMS.csv
+doorbell_system/build/
+TEAM25_NOTES.md
+Edge_AI_Course_Project_Brief.pdf
+Team25_*Report*.pdf
+report/who_did_what.csv
+run_*_score.json
+/twin_*.json
+.omc/

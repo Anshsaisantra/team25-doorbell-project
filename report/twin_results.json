@@ -1,0 +1,478 @@
+{
+ "day1": {
+  "kit": {
+   "days": 1,
+   "true": 38,
+   "taken": 38,
+   "correct": 33,
+   "false_wakes_per_hour": 48.0,
+   "per_action": {
+    "cancel": {
+     "correct": 5,
+     "true": 5,
+     "false": 1
+    },
+    "dnd": {
+     "correct": 1,
+     "true": 2,
+     "false": 0
+    },
+    "message": {
+     "correct": 1,
+     "true": 1,
+     "false": 0
+    },
+    "ring": {
+     "correct": 6,
+     "true": 7,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 3,
+     "true": 4,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 17,
+     "true": 19,
+     "false": 4
+    }
+   }
+  },
+  "v2": {
+   "days": 1,
+   "true": 38,
+   "taken": 38,
+   "correct": 38,
+   "false_wakes_per_hour": 0.0,
+   "per_action": {
+    "cancel": {
+     "correct": 5,
+     "true": 5,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 2,
+     "true": 2,
+     "false": 0
+    },
+    "message": {
+     "correct": 1,
+     "true": 1,
+     "false": 0
+    },
+    "ring": {
+     "correct": 7,
+     "true": 7,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 4,
+     "true": 4,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 19,
+     "true": 19,
+     "false": 0
+    }
+   }
+  },
+  "v3": {
+   "days": 1,
+   "true": 38,
+   "taken": 38,
+   "correct": 38,
+   "false_wakes_per_hour": 0.0,
+   "per_action": {
+    "cancel": {
+     "correct": 5,
+     "true": 5,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 2,
+     "true": 2,
+     "false": 0
+    },
+    "message": {
+     "correct": 1,
+     "true": 1,
+     "false": 0
+    },
+    "ring": {
+     "correct": 7,
+     "true": 7,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 4,
+     "true": 4,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 19,
+     "true": 19,
+     "false": 0
+    }
+   }
+  }
+ },
+ "day2": {
+  "kit": {
+   "days": 1,
+   "true": 40,
+   "taken": 40,
+   "correct": 35,
+   "false_wakes_per_hour": 60.0,
+   "per_action": {
+    "cancel": {
+     "correct": 3,
+     "true": 3,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 3,
+     "true": 4,
+     "false": 0
+    },
+    "message": {
+     "correct": 6,
+     "true": 6,
+     "false": 0
+    },
+    "ring": {
+     "correct": 2,
+     "true": 4,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 3,
+     "true": 4,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 18,
+     "true": 19,
+     "false": 5
+    }
+   }
+  },
+  "v2": {
+   "days": 1,
+   "true": 40,
+   "taken": 38,
+   "correct": 37,
+   "false_wakes_per_hour": 12.0,
+   "per_action": {
+    "cancel": {
+     "correct": 3,
+     "true": 3,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 3,
+     "true": 4,
+     "false": 0
+    },
+    "message": {
+     "correct": 6,
+     "true": 6,
+     "false": 0
+    },
+    "ring": {
+     "correct": 2,
+     "true": 4,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 4,
+     "true": 4,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 19,
+     "true": 19,
+     "false": 1
+    }
+   }
+  },
+  "v3": {
+   "days": 1,
+   "true": 40,
+   "taken": 39,
+   "correct": 37,
+   "false_wakes_per_hour": 12.0,
+   "per_action": {
+    "cancel": {
+     "correct": 3,
+     "true": 3,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 3,
+     "true": 4,
+     "false": 0
+    },
+    "message": {
+     "correct": 6,
+     "true": 6,
+     "false": 0
+    },
+    "ring": {
+     "correct": 2,
+     "true": 4,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 4,
+     "true": 4,
+     "false": 1
+    },
+    "visitor": {
+     "correct": 19,
+     "true": 19,
+     "false": 1
+    }
+   }
+  }
+ },
+ "days3_12": {
+  "kit": {
+   "days": 10,
+   "true": 368,
+   "taken": 369,
+   "correct": 330,
+   "false_wakes_per_hour": 42.0,
+   "per_action": {
+    "cancel": {
+     "correct": 42,
+     "true": 44,
+     "false": 1
+    },
+    "dnd": {
+     "correct": 15,
+     "true": 20,
+     "false": 0
+    },
+    "message": {
+     "correct": 62,
+     "true": 70,
+     "false": 2
+    },
+    "ring": {
+     "correct": 18,
+     "true": 25,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 20,
+     "true": 26,
+     "false": 1
+    },
+    "visitor": {
+     "correct": 173,
+     "true": 183,
+     "false": 35
+    }
+   }
+  },
+  "v2": {
+   "days": 10,
+   "true": 368,
+   "taken": 334,
+   "correct": 333,
+   "false_wakes_per_hour": 1.2,
+   "per_action": {
+    "cancel": {
+     "correct": 43,
+     "true": 44,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 16,
+     "true": 20,
+     "false": 0
+    },
+    "message": {
+     "correct": 63,
+     "true": 70,
+     "false": 0
+    },
+    "ring": {
+     "correct": 17,
+     "true": 25,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 18,
+     "true": 26,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 176,
+     "true": 183,
+     "false": 1
+    }
+   }
+  },
+  "v3": {
+   "days": 10,
+   "true": 368,
+   "taken": 339,
+   "correct": 338,
+   "false_wakes_per_hour": 1.2,
+   "per_action": {
+    "cancel": {
+     "correct": 43,
+     "true": 44,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 16,
+     "true": 20,
+     "false": 0
+    },
+    "message": {
+     "correct": 63,
+     "true": 70,
+     "false": 0
+    },
+    "ring": {
+     "correct": 17,
+     "true": 25,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 23,
+     "true": 26,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 176,
+     "true": 183,
+     "false": 1
+    }
+   }
+  }
+ },
+ "days13_32": {
+  "kit": {
+   "days": 20,
+   "true": 749,
+   "taken": 732,
+   "correct": 629,
+   "false_wakes_per_hour": 50.4,
+   "per_action": {
+    "cancel": {
+     "correct": 84,
+     "true": 89,
+     "false": 1
+    },
+    "dnd": {
+     "correct": 41,
+     "true": 55,
+     "false": 3
+    },
+    "message": {
+     "correct": 83,
+     "true": 102,
+     "false": 9
+    },
+    "ring": {
+     "correct": 39,
+     "true": 56,
+     "false": 1
+    },
+    "urgent": {
+     "correct": 55,
+     "true": 79,
+     "false": 5
+    },
+    "visitor": {
+     "correct": 327,
+     "true": 368,
+     "false": 84
+    }
+   }
+  },
+  "v2": {
+   "days": 20,
+   "true": 749,
+   "taken": 676,
+   "correct": 667,
+   "false_wakes_per_hour": 4.8,
+   "per_action": {
+    "cancel": {
+     "correct": 85,
+     "true": 89,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 46,
+     "true": 55,
+     "false": 1
+    },
+    "message": {
+     "correct": 93,
+     "true": 102,
+     "false": 0
+    },
+    "ring": {
+     "correct": 43,
+     "true": 56,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 48,
+     "true": 79,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 352,
+     "true": 368,
+     "false": 8
+    }
+   }
+  },
+  "v3": {
+   "days": 20,
+   "true": 749,
+   "taken": 698,
+   "correct": 689,
+   "false_wakes_per_hour": 4.8,
+   "per_action": {
+    "cancel": {
+     "correct": 85,
+     "true": 89,
+     "false": 0
+    },
+    "dnd": {
+     "correct": 46,
+     "true": 55,
+     "false": 1
+    },
+    "message": {
+     "correct": 93,
+     "true": 102,
+     "false": 0
+    },
+    "ring": {
+     "correct": 43,
+     "true": 56,
+     "false": 0
+    },
+    "urgent": {
+     "correct": 70,
+     "true": 79,
+     "false": 0
+    },
+    "visitor": {
+     "correct": 352,
+     "true": 368,
+     "false": 8
+    }
+   }
+  }
+ }
+}
